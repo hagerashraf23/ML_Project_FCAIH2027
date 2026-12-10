@@ -1,4 +1,85 @@
+import importlib.util
+import warnings
+from pathlib import Path
+
 import gradio as gr
+import joblib
+import numpy as np
+import pandas as pd
+
+warnings.filterwarnings("ignore")
+ROOT = Path(__file__).resolve().parent.parent
+MODELS_DIR = ROOT / "models"
+DATA_DIR = ROOT / "data"
+CLEANER_PATH = ROOT / "Text classfication" / "text_cleaning (1).py"
+
+
+def _safe_load(path):
+    try:
+        return joblib.load(path), None
+    except Exception as e:  
+        return None, f"{type(e).__name__}: {e}"
+
+
+xg_model, xg_error = _safe_load(MODELS_DIR / "lr_model.joblib")
+text_model, text_error = _safe_load(MODELS_DIR / "c_final_pipeline (1).pkl")
+
+
+IMAGE_MODEL_PATH = MODELS_DIR / "image_model.pkl"
+image_model, image_error = (
+    _safe_load(IMAGE_MODEL_PATH) if IMAGE_MODEL_PATH.exists()
+    else (None, "Image model not found yet.")
+)
+
+
+_spec = importlib.util.spec_from_file_location("text_cleaning", CLEANER_PATH)
+_cleaner = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_cleaner)
+clean_single = _cleaner.clean_single
+
+
+_matches = pd.read_csv(DATA_DIR / "matches.csv")
+VENUES = sorted(_matches["venue"].dropna().unique().tolist())
+DAYS = [d for d in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        if d in set(_matches["day"].dropna())]
+FORMATIONS = _matches["formation"].dropna().value_counts().index.tolist()  
+
+
+def predict_xg(sh, dist, pkatt, venue, day, formation):
+    if xg_model is None:
+        raise gr.Error(f"xG model could not be loaded. {xg_error}")
+    if sh is None or dist is None or pkatt is None:
+        raise gr.Error("Please fill Shots, Distance and Penalty Attempts.")
+    if not (venue and day and formation):
+        raise gr.Error("Please choose Venue, Day and Formation.")
+
+    row = pd.DataFrame([{
+        "sh": sh, "dist": dist, "pkatt": pkatt,
+        "venue": venue, "day": day, "formation": formation,
+    }])
+    xg = float(xg_model.predict(row)[0])
+    xg = max(xg, 0.0)  
+    return f"### Expected Goals (xG): **{xg:.2f}**"
+
+
+def predict_text(text):
+    if text_model is None:
+        raise gr.Error(f"Text model could not be loaded. {text_error}")
+    cleaned = clean_single(text or "")
+    if not cleaned:
+        raise gr.Error("Please enter some text (English) to classify.")
+    probs = text_model.predict_proba([cleaned])[0]
+    return {cls: float(p) for cls, p in zip(text_model.classes_, probs)}
+
+
+def predict_image(img):
+    if image_model is None:
+        raise gr.Error("Image model is not available yet.")
+    if img is None:
+        raise gr.Error("Please upload an image first.")
+    # TODO: replace with the real preprocessing + prediction once the model exists
+    raise gr.Error("Image prediction is not implemented yet.")
+
 
 theme = gr.themes.Base(
     primary_hue=gr.themes.colors.blue,
@@ -101,12 +182,12 @@ with gr.Blocks(theme=theme, css=css) as demo:
 
                 numerical_btn = gr.Button(
                     "📊 Numerical",
-                    variant="secondary"
+                    variant="primary"
                 )
 
                 image_btn = gr.Button(
                     "🖼️ Image",
-                    variant="primary"
+                    variant="secondary"
                 )
 
                 text_btn = gr.Button(
@@ -117,7 +198,7 @@ with gr.Blocks(theme=theme, css=css) as demo:
         
         with gr.Column(scale=4):
 
-            with gr.Column(visible=False) as numerical_page:
+            with gr.Column(visible=True) as numerical_page:
 
                 gr.Markdown("""
                 ## 📊 Numerical Prediction
@@ -151,19 +232,22 @@ with gr.Blocks(theme=theme, css=css) as demo:
 
                 with gr.Row():
                     venue_input = gr.Dropdown(
-                        choices=[],
+                        choices=VENUES,
+                        value=VENUES[0],
                         label="Venue",
                         interactive=True
                     )
 
                     day_input = gr.Dropdown(
-                        choices=[],
+                        choices=DAYS,
+                        value="Sat" if "Sat" in DAYS else DAYS[0],
                         label="Day",
                         interactive=True
                     )
 
                 formation_input = gr.Dropdown(
-                    choices=[],
+                    choices=FORMATIONS,
+                    value=FORMATIONS[0],
                     label="Formation",
                     interactive=True
                 )
@@ -178,7 +262,7 @@ with gr.Blocks(theme=theme, css=css) as demo:
                 )
 
 
-            with gr.Column(visible=True) as image_page:
+            with gr.Column(visible=False) as image_page:
 
                 gr.Markdown("## 🖼️ Sports Ball Classification")
                 gr.Markdown("Upload an image to identify the type of sports ball.")
@@ -251,5 +335,25 @@ with gr.Blocks(theme=theme, css=css) as demo:
         ]
     )
 
+    numerical_predict_btn.click(
+        fn=predict_xg,
+        inputs=[sh_input, dist_input, pkatt_input,
+                venue_input, day_input, formation_input],
+        outputs=numerical_output
+    )
 
-demo.launch()
+    predict_btn.click(
+        fn=predict_image,
+        inputs=image_input,
+        outputs=prediction_output
+    )
+
+    text_predict_btn.click(
+        fn=predict_text,
+        inputs=text_input,
+        outputs=text_prediction_output
+    )
+
+
+if __name__ == "__main__":
+    demo.launch()
