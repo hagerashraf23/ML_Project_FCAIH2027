@@ -9,37 +9,32 @@ import pandas as pd
 
 warnings.filterwarnings("ignore")
 
-# ======================= Paths =======================
 ROOT = Path(__file__).resolve().parent.parent
 MODELS_DIR = ROOT / "models"
 DATA_DIR = ROOT / "data"
 CLEANER_PATH = ROOT / "Text classfication" / "text_cleaning (1).py"
 
-# ======================= Load models =======================
 def _safe_load(path):
     try:
         return joblib.load(path), None
-    except Exception as e:  # missing file or sklearn version mismatch
+    except Exception as e:  
         return None, f"{type(e).__name__}: {e}"
 
 
 xg_model, xg_error = _safe_load(MODELS_DIR / "lr_model.joblib")
 text_model, text_error = _safe_load(MODELS_DIR / "c_final_pipeline (1).pkl")
 
-# image model is not trained yet: drop the file here when it is ready
 IMAGE_MODEL_PATH = MODELS_DIR / "image_model.pkl"
 image_model, image_error = (
     _safe_load(IMAGE_MODEL_PATH) if IMAGE_MODEL_PATH.exists()
     else (None, "Image model not found yet.")
 )
 
-# text cleaner (file name has spaces, so load it by path)
 _spec = importlib.util.spec_from_file_location("text_cleaning", CLEANER_PATH)
 _cleaner = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_cleaner)
 clean_single = _cleaner.clean_single
 
-# ======================= Dropdown choices from the data =======================
 _matches = pd.read_csv(DATA_DIR / "matches.csv")
 VENUES = sorted(_matches["venue"].dropna().unique().tolist())
 DAYS = [d for d in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -47,7 +42,6 @@ DAYS = [d for d in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 FORMATIONS = _matches["formation"].dropna().value_counts().index.tolist()  # most common first
 
 
-# ======================= Prediction functions =======================
 def predict_xg(sh, dist, pkatt, venue, day, formation):
     if xg_model is None:
         raise gr.Error(f"xG model could not be loaded. {xg_error}")
@@ -61,7 +55,7 @@ def predict_xg(sh, dist, pkatt, venue, day, formation):
         "venue": venue, "day": day, "formation": formation,
     }])
     xg = float(xg_model.predict(row)[0])
-    xg = max(xg, 0.0)  # xG can't be negative
+    xg = max(xg, 0.0)   
     return f"### Expected Goals (xG): **{xg:.2f}**"
 
 
@@ -75,7 +69,6 @@ def predict_text(text):
     return {cls: float(p) for cls, p in zip(text_model.classes_, probs)}
 
 
-# same order as the labels used in ball_classification.ipynb (0, 1, 2, 3)
 IMAGE_CLASSES = ["Volleyball", "Shuttlecock", "Bowling Ball", "Baseball"]
 _mobilenet = None
 
@@ -99,7 +92,6 @@ def predict_image(img):
     import cv2
     from tensorflow.keras.applications.mobilenet_v2 import preprocess_input
 
-    # same preprocessing as in training: RGB -> 224x224 -> MobileNetV2 preprocess
     arr = np.array(img.convert("RGB"))
     arr = cv2.resize(arr, (224, 224)).astype("float32")
     feats = _get_mobilenet().predict(preprocess_input(arr[None, ...]), verbose=0)
