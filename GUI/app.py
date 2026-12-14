@@ -12,7 +12,7 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parent.parent
 MODELS_DIR = ROOT / "models"
 DATA_DIR = ROOT / "data"
-CLEANER_PATH = ROOT / "Text classfication" / "text_cleaning (1).py"
+CLEANER_PATH = ROOT / "Text classfication" / "text_cleaning.py"
 
 def _safe_load(path):
     try:
@@ -28,7 +28,7 @@ text_model, text_error = _safe_load(MODELS_DIR / "c_final_pipeline (1).pkl")
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 IMAGE_MODEL_PATH = (
-    PROJECT_DIR / "Image classcation" / "image_model.pkl"
+    PROJECT_DIR / "Image classfication" / "image_model.pkl"
 )
 
 image_model, image_error = (
@@ -296,7 +296,6 @@ with gr.Blocks(theme=theme, css=css) as demo:
                 numerical_output = gr.Markdown(
                     "# Expected Goals (xG)\n\n- **Linear Regression:** --\n- **KNN:** --"
                 )
-
 
             with gr.Column(visible=False) as image_page:
 
