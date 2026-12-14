@@ -17,17 +17,24 @@ CLEANER_PATH = ROOT / "Text classfication" / "text_cleaning (1).py"
 def _safe_load(path):
     try:
         return joblib.load(path), None
-    except Exception as e:  
+    except Exception as e:  # missing file or sklearn version mismatch
         return None, f"{type(e).__name__}: {e}"
 
 
-xg_model, xg_error = _safe_load(MODELS_DIR / "lr_model.joblib")
+lr_model, lr_error = _safe_load(MODELS_DIR / "lr_model.joblib")
+knn_model, knn_error = _safe_load(MODELS_DIR / "knn_model.joblib")
 text_model, text_error = _safe_load(MODELS_DIR / "c_final_pipeline (1).pkl")
 
-IMAGE_MODEL_PATH = MODELS_DIR / "image_model.pkl"
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+
+IMAGE_MODEL_PATH = (
+    PROJECT_DIR / "Image classcation" / "image_model.pkl"
+)
+
 image_model, image_error = (
-    _safe_load(IMAGE_MODEL_PATH) if IMAGE_MODEL_PATH.exists()
-    else (None, "Image model not found yet.")
+    _safe_load(IMAGE_MODEL_PATH)
+    if IMAGE_MODEL_PATH.exists()
+    else (None, "Image model not found.")
 )
 
 _spec = importlib.util.spec_from_file_location("text_cleaning", CLEANER_PATH)
@@ -43,8 +50,8 @@ FORMATIONS = _matches["formation"].dropna().value_counts().index.tolist()  # mos
 
 
 def predict_xg(sh, dist, pkatt, venue, day, formation):
-    if xg_model is None:
-        raise gr.Error(f"xG model could not be loaded. {xg_error}")
+    if lr_model is None and knn_model is None:
+        raise gr.Error(f"xG models could not be loaded. {lr_error}")
     if sh is None or dist is None or pkatt is None:
         raise gr.Error("Please fill Shots, Distance and Penalty Attempts.")
     if not (venue and day and formation):
@@ -54,9 +61,17 @@ def predict_xg(sh, dist, pkatt, venue, day, formation):
         "sh": sh, "dist": dist, "pkatt": pkatt,
         "venue": venue, "day": day, "formation": formation,
     }])
-    xg = float(xg_model.predict(row)[0])
-    xg = max(xg, 0.0)   
-    return f"### Expected Goals (xG): **{xg:.2f}**"
+
+    def _fmt(model, error):
+        if model is None:
+            return f"unavailable ({error})"
+        return f"**{max(float(model.predict(row)[0]), 0.0):.2f}**"  # xG can't be negative
+
+    return (
+        "# Expected Goals (xG)\n\n"
+        f"- **Linear Regression:** {_fmt(lr_model, lr_error)}\n"
+        f"- **KNN:** {_fmt(knn_model, knn_error)}"
+    )
 
 
 def predict_text(text):
@@ -77,7 +92,7 @@ def _get_mobilenet():
     """Load MobileNetV2 (feature extractor) once, on the first image prediction."""
     global _mobilenet
     if _mobilenet is None:
-        from tensorflow.keras.applications import MobileNetV2
+        from keras.applications import MobileNetV2
         _mobilenet = MobileNetV2(weights="imagenet", include_top=False,
                                  pooling="avg", input_shape=(224, 224, 3))
     return _mobilenet
@@ -90,8 +105,9 @@ def predict_image(img):
         raise gr.Error("Please upload an image first.")
 
     import cv2
-    from tensorflow.keras.applications.mobilenet_v2 import preprocess_input
+    from keras.applications.mobilenet_v2 import preprocess_input
 
+    # same preprocessing as in training: RGB -> 224x224 -> MobileNetV2 preprocess
     arr = np.array(img.convert("RGB"))
     arr = cv2.resize(arr, (224, 224)).astype("float32")
     feats = _get_mobilenet().predict(preprocess_input(arr[None, ...]), verbose=0)
@@ -278,7 +294,7 @@ with gr.Blocks(theme=theme, css=css) as demo:
                 )
 
                 numerical_output = gr.Markdown(
-                    "### Expected Goals (xG): --"
+                    "# Expected Goals (xG)\n\n- **Linear Regression:** --\n- **KNN:** --"
                 )
 
 
