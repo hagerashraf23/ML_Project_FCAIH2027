@@ -1,4 +1,4 @@
-# Machine Learning Project: Sport INFO
+# Machine Learning Project
 
 Faculty of Computers & Artificial Intelligence, Capital University
 
