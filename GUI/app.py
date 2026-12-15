@@ -323,7 +323,7 @@ with gr.Blocks(theme=theme, css=css) as demo:
 
             with gr.Column(visible=False) as image_page:
 
-                gr.Markdown("## 🖼️ Sports Ball Classification")
+                gr.Markdown("## 🎴 Sports Ball Classification")
                 gr.Markdown("Upload an image to identify the type of sports ball.")
 
                 gr.Markdown("### Upload Your Image")
@@ -347,7 +347,7 @@ with gr.Blocks(theme=theme, css=css) as demo:
 
             with gr.Column(visible=False) as text_page:
 
-                gr.Markdown("## 📝 Sports Text Classification")
+                gr.Markdown("## 📱 News Text Classification?")
                 gr.Markdown("Enter your text below to classify it.")
 
                 gr.Markdown("### Enter Your Text")
