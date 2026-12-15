@@ -469,15 +469,3 @@ When a user presses Predict on the Text page, the GUI cleans the typed text with
 - The image dataset is not in the repository (it is stored on Google Drive).
 - Part C uses an English dataset, so the Arabic text bonus is not claimed.
 
-## 8. Team
-
-| GitHub account | Name | Student ID | Contribution |
-|---|---|---|---|
-| hagerashraf23 / Hager Ashraf | TODO | TODO | Part A (Regression), repository setup |
-| Naira_Ayman | TODO | TODO | Part C (Text classification), report |
-| mariamayman540 | TODO | TODO | Part C (cleaning, splitting, Logistic Regression) |
-| Alfaran288 | TODO | TODO | Part D (GUI), Part B notebook |
-| TODO | TODO | TODO | TODO |
-| TODO | TODO | TODO | TODO |
-
-The contribution column is taken from the commit history. Please edit it to match the real division of work.
