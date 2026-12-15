@@ -1,5 +1,6 @@
 import importlib.util
 import warnings
+import cv2
 from pathlib import Path
 
 import gradio as gr
@@ -84,37 +85,60 @@ def predict_text(text):
     return {cls: float(p) for cls, p in zip(text_model.classes_, probs)}
 
 
+
 IMAGE_CLASSES = ["Volleyball", "Shuttlecock", "Bowling Ball", "Baseball"]
-_mobilenet = None
 
 
-def _get_mobilenet():
-    """Load MobileNetV2 (feature extractor) once, on the first image prediction."""
-    global _mobilenet
-    if _mobilenet is None:
-        from keras.applications import MobileNetV2
-        _mobilenet = MobileNetV2(weights="imagenet", include_top=False,
-                                 pooling="avg", input_shape=(224, 224, 3))
-    return _mobilenet
+def extract_features(img):
+    import cv2
+    from skimage.feature import hog
+
+    # Convert image to grayscale for shape features
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) / 255.0
+
+    shape_feat = hog(
+        gray,
+        orientations=9,
+        pixels_per_cell=(16, 16),
+        cells_per_block=(2, 2),
+        block_norm="L2-Hys"
+    )
+
+    # Extract color features using HSV histogram
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+
+    color_feat = cv2.calcHist(
+        [hsv], [0, 1, 2], None,
+        [8, 4, 4],
+        [0, 180, 0, 256, 0, 256]
+    ).flatten()
+
+    color_feat /= color_feat.sum()
+
+    return np.hstack([shape_feat, color_feat])
 
 
 def predict_image(img):
     if image_model is None:
         raise gr.Error(f"Image model is not available. {image_error}")
+
     if img is None:
         raise gr.Error("Please upload an image first.")
 
-    import cv2
-    from keras.applications.mobilenet_v2 import preprocess_input
-
-    # same preprocessing as in training: RGB -> 224x224 -> MobileNetV2 preprocess
+    # Convert PIL image to OpenCV BGR format
     arr = np.array(img.convert("RGB"))
-    arr = cv2.resize(arr, (224, 224)).astype("float32")
-    feats = _get_mobilenet().predict(preprocess_input(arr[None, ...]), verbose=0)
+    arr = cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
 
-    probs = image_model.predict_proba(feats)[0]
-    return {IMAGE_CLASSES[int(c)]: float(p)
-            for c, p in zip(image_model.classes_, probs)}
+    # Resize to the same size used during training
+    arr = cv2.resize(arr, (128, 128))
+
+    # Extract HOG + HSV Color features
+    features = extract_features(arr)
+
+    # Predict using the trained SVM pipeline
+    prediction = image_model.predict([features])[0]
+    return IMAGE_CLASSES[int(prediction)]
+
 
 
 theme = gr.themes.Base(
